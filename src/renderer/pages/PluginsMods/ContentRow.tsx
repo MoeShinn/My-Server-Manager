@@ -1,7 +1,7 @@
 // FILE: src/renderer/pages/PluginsMods/ContentRow.tsx
 import { useEffect, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
-import { Box, Button, ProgressBar } from '@/components/ui';
+import { Download, Power, PowerOff, Trash2 } from 'lucide-react';
+import { Badge, Box, Button, ProgressBar } from '@/components/ui';
 import { useT } from '@/i18n';
 import type { ContentItem } from '@shared/types';
 import { authorColor } from './colors';
@@ -15,14 +15,16 @@ export function shortDescription(text: string): string {
 
 interface Props {
   item: ContentItem;
-  busy: 'install' | 'remove' | null;
+  busy: 'install' | 'remove' | 'toggle' | null;
   /** 0-100, or null when the size is unknown. Only used while installing. */
   progress: number | null;
   onInstall(item: ContentItem): void;
   onRemove(item: ContentItem): void;
+  /** Switch the plugin/mod off (x.jar -> x.jar.disable) or back on. */
+  onToggle(item: ContentItem): void;
 }
 
-export default function ContentRow({ item, busy, progress, onInstall, onRemove }: Props) {
+export default function ContentRow({ item, busy, progress, onInstall, onRemove, onToggle }: Props) {
   const t = useT();
   const [iconFailed, setIconFailed] = useState(false);
   // A new icon address (for example after the list is refreshed) deserves a new try.
@@ -32,7 +34,7 @@ export default function ContentRow({ item, busy, progress, onInstall, onRemove }
 
   return (
     <Box>
-      <div className="flex items-center gap-3">
+      <div className={`flex items-center gap-3 ${item.disabled ? 'opacity-60' : ''}`}>
         <img
           src={iconSrc}
           alt=""
@@ -45,7 +47,10 @@ export default function ContentRow({ item, busy, progress, onInstall, onRemove }
         />
 
         <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-[var(--text)]">{item.title}</div>
+          <div className="flex items-center gap-2">
+            <span className="truncate font-semibold text-[var(--text)]">{item.title}</span>
+            {item.disabled && <Badge color="warning">{t('plugins.disabled')}</Badge>}
+          </div>
           {item.description !== '' && (
             <div className="text-sm text-[var(--muted)]">{shortDescription(item.description)}</div>
           )}
@@ -63,16 +68,28 @@ export default function ContentRow({ item, busy, progress, onInstall, onRemove }
 
         <div className="shrink-0">
           {item.installed ? (
-            <Button
-              variant="danger"
-              size="sm"
-              loading={busy === 'remove'}
-              disabled={busy !== null || item.installedFile === null}
-              icon={<Trash2 size={16} />}
-              onClick={() => onRemove(item)}
-            >
-              {busy === 'remove' ? t('plugins.removing') : t('plugins.remove')}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busy === 'toggle'}
+                disabled={busy !== null || item.installedFile === null}
+                icon={item.disabled ? <Power size={16} /> : <PowerOff size={16} />}
+                onClick={() => onToggle(item)}
+              >
+                {item.disabled ? t('plugins.enable') : t('plugins.disable')}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={busy === 'remove'}
+                disabled={busy !== null || item.installedFile === null}
+                icon={<Trash2 size={16} />}
+                onClick={() => onRemove(item)}
+              >
+                {busy === 'remove' ? t('plugins.removing') : t('plugins.remove')}
+              </Button>
+            </div>
           ) : (
             <Button
               variant="primary"

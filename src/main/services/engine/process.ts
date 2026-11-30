@@ -10,9 +10,9 @@ import type { ConsoleLine, PlayerEntry, QuitProgress, ServerConfig, ServerStatus
 import type { ContentService, ServiceDeps } from '../../../shared/services';
 import { CONSOLE_MAX_LINES, STOP_TIMEOUT_MS } from '../../../shared/constants';
 import { ConsoleBuffer, LineSplitter, detectLevel, stripAnsi } from './console';
-import { buildLaunchArgs } from './flags';
+import { buildLaunchArgs, buildPhpLaunchArgs } from './flags';
 import { mergePlayers, parsePlayerEvent, readUserCache } from './players';
-import { canBind } from './ports';
+import { canBind, canBindUdp } from './ports';
 import { readMaxPlayers, syncPortToFiles } from './properties';
 import { isJavaProcess, isPidAlive, killTree, readRunFile, removeRunFile, writeRunFile } from './proc';
 import type { RunInfo } from './proc';
@@ -237,21 +237,25 @@ export class ProcessManager {
     if (rt.restartTimer) { clearTimeout(rt.restartTimer); rt.restartTimer = null; }
     const folder = cfg.folder;
     const velocity = cfg.software === 'velocity';
+    const pocket = cfg.software === 'pocketmine';
 
-    if (!velocity) {
+    if (!velocity && !pocket) {
       const eula = await readTextIfExists(path.join(folder, 'eula.txt'));
       if (eula === null || !/^\s*eula\s*=\s*true\s*$/im.test(eula)) throw new AppException('EULA_NOT_ACCEPTED');
     }
     const limit = cfg.settings.storageLimitMb;
     if (limit !== null && (await this.d.disk.scan(id, folder)) >= limit) throw new AppException('STORAGE_LIMIT', 'Storage limit reached', { limit });
-    if (!(await canBind(cfg.settings.port))) throw new AppException('PORT_IN_USE', 'Port is in use', { port: cfg.settings.port });
+    if (!(await (pocket ? canBindUdp(cfg.settings.port) : canBind(cfg.settings.port)))) throw new AppException('PORT_IN_USE', 'Port is in use', { port: cfg.settings.port });
     await syncPortToFiles(folder, cfg.settings.port, velocity);
-    const javaExe = await this.resolveJava(cfg);
+    // PocketMine-MP runs on PHP; every other server runs on Java.
+    const javaExe = pocket
+      ? (this.d.deps.content.getPhpExecutable() ?? (await this.d.deps.content.ensurePhp(`php-${cfg.id}`)))
+      : await this.resolveJava(cfg);
     const maxPlayers = await readMaxPlayers(folder);
 
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(javaExe, buildLaunchArgs(cfg), { cwd: folder, windowsHide: true });
+      child = spawn(javaExe, pocket ? buildPhpLaunchArgs(cfg, javaExe) : buildLaunchArgs(cfg), { cwd: folder, windowsHide: true });
     } catch (e) {
       throw new AppException('JAVA_MISSING', e instanceof Error ? e.message : 'spawn failed');
     }

@@ -47,6 +47,8 @@ export interface ContentApi {
   listInstalledContent(serverId: string): Promise<T.ContentItem[]>;
   installContent(serverId: string, itemId: string): Promise<void>;
   removeContent(serverId: string, fileName: string): Promise<void>;
+  /** Switch a plugin/mod on or off by renaming x.jar <-> x.jar.disable. fileName is the file as it is on disk now. */
+  setContentEnabled(serverId: string, fileName: string, enabled: boolean): Promise<void>;
   playitStatus(): Promise<T.PlayitStatus>;
   playitStart(): Promise<void>;
   playitStop(): Promise<void>;
@@ -57,6 +59,10 @@ export interface ContentService extends ContentApi {
   getJavaExecutable(major: number): string | null;
   ensureJava(major: number, taskId: string): Promise<string>; // returns java.exe path, downloads if missing
   downloadServerJar(req: { software: T.ServerSoftware; mcVersion: string | null; build: string | null; destPath: string; taskId: string }): Promise<void>;
+  /** Forge / NeoForge / Quilt: downloads the installer, runs it inside the folder, and reports how to start the result. */
+  installServer(req: { software: T.ServerSoftware; mcVersion: string; build: string | null; folder: string; javaMajor: number; taskId: string }): Promise<{ jarFile: string; argsFile: { windows: string; unix: string } | null }>;
+  getPhpExecutable(): string | null; // PocketMine-MP only
+  ensurePhp(taskId: string): Promise<string>; // returns the php executable, downloads PHP if missing
   shutdown(): Promise<void>; // stops playit agent etc.
 }
 export interface FilesApi {

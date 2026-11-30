@@ -122,7 +122,18 @@
     "velocity": [
       "velocity"
     ],
-    "vanilla": []
+    "vanilla": [],
+    "forge": [
+      "forge"
+    ],
+    "neoforge": [
+      "neoforge"
+    ],
+    "quilt": [
+      "quilt",
+      "fabric"
+    ],
+    "pocketmine": []
   },
   "languages": [
     {

@@ -6,8 +6,8 @@ import { AppException } from '../../../shared/types';
 import type { ServerConfig, ServerStats, ServerSummary, JvmFlag } from '../../../shared/types';
 import type { ContentService, EngineService, ServiceDeps } from '../../../shared/services';
 import { STOP_TIMEOUT_MS } from '../../../shared/constants';
-import { buildLaunchArgs, buildScript, flagsEqual, suggestFlags, validateFlags, validateJarName } from './flags';
-import { canBind, isPortFree, suggestPort, usedByApp } from './ports';
+import { buildLaunchArgs, buildPhpLaunchArgs, buildScript, flagsEqual, suggestFlags, validateFlags, validateJarName } from './flags';
+import { canBind, canBindUdp, isPortFree, suggestPort, usedByApp } from './ports';
 import { ProcessManager } from './process';
 import { createServer, duplicateServer, importJar, importServer, inspectImport, removeServer, validateDescription, writeEula } from './provision';
 import { decodeMotd, encodeMotd, toSectionCodes } from '../../../shared/mcText';
@@ -63,7 +63,7 @@ export function createEngineService(deps: ServiceDeps & { content: ContentServic
     if (usedByApp(store.all(), port, cfg.id)) throw new AppException('PORT_IN_USE', 'Port is used by another server', { port });
     const rt = pm.peek(cfg.id);
     const running = rt ? pm.isAlive(rt) : false;
-    if (!running && !(await canBind(port))) throw new AppException('PORT_IN_USE', 'Port is in use', { port });
+    if (!running && !(await (cfg.software === 'pocketmine' ? canBindUdp(port) : canBind(port)))) throw new AppException('PORT_IN_USE', 'Port is in use', { port });
   }
 
   const service: EngineService = {
@@ -146,10 +146,14 @@ export function createEngineService(deps: ServiceDeps & { content: ContentServic
 
     async setStartOptions(id, start) {
       const cfg = store.require(id);
-      const jarFile = validateJarName(start?.jarFile);
-      const st = await fs.stat(path.join(cfg.folder, jarFile)).catch(() => null);
-      if (!st || !st.isFile()) throw new AppException('INVALID_INPUT', 'Jar file not found in the server folder');
-      const updated: ServerConfig = { ...cfg, start: { jarFile, flags: validateFlags(start.flags) } };
+      // PocketMine-MP has no JVM flags and Forge/NeoForge start through an args file: the launch file stays as the app made it.
+      const fixedLaunch = cfg.software === 'pocketmine' || cfg.start.argsFile;
+      const jarFile = fixedLaunch ? cfg.start.jarFile : validateJarName(start?.jarFile);
+      if (!fixedLaunch) {
+        const st = await fs.stat(path.join(cfg.folder, jarFile)).catch(() => null);
+        if (!st || !st.isFile()) throw new AppException('INVALID_INPUT', 'Jar file not found in the server folder');
+      }
+      const updated: ServerConfig = { ...cfg, start: { ...cfg.start, jarFile, flags: cfg.software === 'pocketmine' ? [] : validateFlags(start.flags) } };
       await store.save(updated);
       return clone(updated);
     },
@@ -158,11 +162,18 @@ export function createEngineService(deps: ServiceDeps & { content: ContentServic
 
     async exportStartScript(id) {
       const cfg = store.require(id);
+      const windows = process.platform === 'win32';
+      const file = path.join(cfg.folder, windows ? 'start.bat' : 'start.sh');
+      if (cfg.software === 'pocketmine') {
+        const php = content.getPhpExecutable();
+        if (!php) throw new AppException('NOT_FOUND', 'PHP is not installed');
+        await writeFileAtomic(file, buildScript(php, buildPhpLaunchArgs(cfg, php), windows));
+        if (!windows) await fs.chmod(file, 0o755);
+        return file;
+      }
       const major = await effectiveMajor(cfg, cfg.settings.javaMajorOverride);
       const java = content.getJavaExecutable(major);
       if (!java) throw new AppException('JAVA_MISSING', 'Java is not installed', { major });
-      const windows = process.platform === 'win32';
-      const file = path.join(cfg.folder, windows ? 'start.bat' : 'start.sh');
       await writeFileAtomic(file, buildScript(java, buildLaunchArgs(cfg), windows));
       if (!windows) await fs.chmod(file, 0o755);
       return file;

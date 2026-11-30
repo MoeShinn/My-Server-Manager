@@ -7,6 +7,10 @@ import { compareMcVersion } from './compare';
 import type { Http } from './http';
 import { asArray, asNumber, asString, isRecord } from './json';
 import { fabricSource } from './sources/fabric';
+import { forgeSource } from './sources/forge';
+import { neoForgeSource } from './sources/neoforge';
+import { pocketMineSource } from './sources/pocketmine';
+import { quiltSource } from './sources/quilt';
 import { createFillSource } from './sources/fill';
 import { leafSource } from './sources/leaf';
 import { purpurSource } from './sources/purpur';
@@ -22,7 +26,11 @@ const SOURCES: Partial<Record<ServerSoftware, ServerSource>> = {
   velocity: createFillSource('velocity'),
   purpur: purpurSource,
   leaf: leafSource,
-  fabric: fabricSource
+  fabric: fabricSource,
+  forge: forgeSource,
+  neoforge: neoForgeSource,
+  quilt: quiltSource,
+  pocketmine: pocketMineSource
 };
 
 function sourceFor(software: ServerSoftware): ServerSource {

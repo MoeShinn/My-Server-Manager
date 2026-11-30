@@ -5,7 +5,7 @@ import { AppException } from '../../../shared/types';
 import type { CreateServerInput, ImportJarInput, ImportPrefill, ServerConfig, ServerSoftware } from '../../../shared/types';
 import { cleanDescription, decodeMotd, encodeMotd } from '../../../shared/mcText';
 import type { ContentService, ServiceDeps } from '../../../shared/services';
-import { DEFAULT_PORT, DEFAULT_RAM_MB, DEFAULT_STORAGE_LIMIT_MB, MOD_KIND_BY_SOFTWARE, SERVER_META_DIR } from '../../../shared/constants';
+import { BEDROCK_PORT, DEFAULT_PORT, DEFAULT_RAM_MB, DEFAULT_STORAGE_LIMIT_MB, MOD_KIND_BY_SOFTWARE, SERVER_META_DIR } from '../../../shared/constants';
 import { suggestFlags } from './flags';
 import { isPortFree, suggestPort, usedByApp } from './ports';
 import type { ProcessManager } from './process';
@@ -24,7 +24,8 @@ export interface EngineCtx {
 }
 
 const EULA_TEXT = '#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n';
-const defaultPortFor = (software: ServerSoftware): number => (software === 'velocity' ? 25577 : DEFAULT_PORT);
+const defaultPortFor = (software: ServerSoftware): number => (software === 'velocity' ? 25577 : software === 'pocketmine' ? BEDROCK_PORT : DEFAULT_PORT);
+const INSTALLER_SOFTWARE: readonly ServerSoftware[] = ['forge', 'neoforge', 'quilt'];
 
 function normOptional(v: unknown): string | null {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
@@ -67,17 +68,21 @@ export async function createServer(ctx: EngineCtx, input: CreateServerInput): Pr
   if (software === 'custom' && mcVersion === null && override === null) {
     throw new AppException('INVALID_INPUT', 'Java version is required for a custom jar without a Minecraft version');
   }
+  const pocket = software === 'pocketmine';
+  const installer = INSTALLER_SOFTWARE.includes(software);
+  if ((pocket || installer) && mcVersion === null) throw new AppException('INVALID_INPUT', 'A version is required');
   let major: number;
-  if (override !== null) {
+  if (pocket) major = 21; // PocketMine runs on PHP: Java is not used
+  else if (override !== null) {
     if (mcVersion !== null && override < (await content.getDefaultJava(mcVersion))) throw new AppException('INVALID_INPUT', 'Java version is too old');
     major = override;
   } else major = await content.getDefaultJava(mcVersion);
 
   let port: number;
-  if (s.port === undefined || s.port === null) port = await suggestPort(store.all(), defaultPortFor(software));
+  if (s.port === undefined || s.port === null) port = await suggestPort(store.all(), defaultPortFor(software), pocket);
   else {
     port = validatePortNumber(s.port);
-    if (!(await isPortFree(store.all(), port))) throw new AppException('PORT_IN_USE', 'Port is in use', { port });
+    if (!(await isPortFree(store.all(), port, pocket))) throw new AppException('PORT_IN_USE', 'Port is in use', { port });
   }
 
   let customSrc: string | null = null;
@@ -94,16 +99,26 @@ export async function createServer(ctx: EngineCtx, input: CreateServerInput): Pr
   try {
     await fs.mkdir(folder, { recursive: true });
     let jarFile = 'server.jar';
+    let argsFile: { windows: string; unix: string } | null = null;
     let customJarName: string | null = null;
     if (customSrc !== null) {
       jarFile = path.basename(customSrc);
       customJarName = jarFile.replace(/\.jar$/i, '');
       await fs.copyFile(customSrc, path.join(folder, jarFile));
+    } else if (installer) {
+      // Forge / NeoForge / Quilt: download the installer and run it in the new folder.
+      const installed = await content.installServer({ software, mcVersion: mcVersion as string, build, folder, javaMajor: major, taskId });
+      jarFile = installed.jarFile;
+      argsFile = installed.argsFile;
+    } else if (pocket) {
+      jarFile = 'PocketMine-MP.phar';
+      await content.downloadServerJar({ software, mcVersion, build, destPath: path.join(folder, jarFile), taskId });
     } else {
       await content.downloadServerJar({ software, mcVersion, build, destPath: path.join(folder, 'server.jar'), taskId });
     }
-    await content.ensureJava(major, taskId);
-    if (input.eulaAccepted) await fs.writeFile(path.join(folder, 'eula.txt'), EULA_TEXT);
+    if (pocket) await content.ensurePhp(taskId);
+    else if (!installer) await content.ensureJava(major, taskId);
+    if (input.eulaAccepted && !pocket) await fs.writeFile(path.join(folder, 'eula.txt'), EULA_TEXT);
     if (!velocity) {
       const motdLine = description === '' ? '' : `motd=${encodeMotd(description)}\n`;
       await fs.writeFile(path.join(folder, 'server.properties'), `server-port=${port}\n${motdLine}`);
@@ -120,7 +135,7 @@ export async function createServer(ctx: EngineCtx, input: CreateServerInput): Pr
         javaMajorOverride: override,
         customIpHost: validateIpHost(s.customIpHost),
       },
-      start: { jarFile, flags: suggestFlags(ramMb, major) },
+      start: { jarFile, flags: pocket ? [] : suggestFlags(ramMb, major), argsFile },
     };
     await store.save(cfg);
     deps.emit('servers:changed', null);

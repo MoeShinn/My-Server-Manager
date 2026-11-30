@@ -5,6 +5,8 @@ import type { ContentService, ServiceDeps } from '../../../shared/services';
 import { createDataJsonProvider } from './dataJson';
 import { createDownloader } from './download';
 import { createHttp } from './http';
+import { createServerInstaller } from './install';
+import { createPhpManager } from './php';
 import { createJavaManager, pickJavaMajor } from './java';
 import { createModrinth } from './modrinth';
 import { createPlayit } from './playit';
@@ -17,6 +19,10 @@ const DISPLAY_NAMES: Record<ServerSoftware, string> = {
   folia: 'Folia',
   leaf: 'Leaf',
   fabric: 'Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  quilt: 'Quilt',
+  pocketmine: 'PocketMine-MP',
   velocity: 'Velocity',
   custom: 'Custom'
 };
@@ -29,6 +35,8 @@ export function createContentService(deps: ServiceDeps): ContentService {
   const getDataJson = createDataJsonProvider({ paths, config, getSettings, http, log });
   const java = createJavaManager({ paths, downloader, getDataJson, log });
   const versions = createVersions({ paths, getSettings, http, log });
+  const installer = createServerInstaller({ downloader, versions, ensureJava: (major, taskId) => java.ensureJava(major, taskId), emit, log });
+  const php = createPhpManager({ paths, http, downloader, log });
   const modrinth = createModrinth({ paths, http, downloader, getDataJson, log });
   const playit = createPlayit({ paths, http, downloader, emit, log, getDataJson, appVersion: config.appVersion });
 
@@ -51,6 +59,7 @@ export function createContentService(deps: ServiceDeps): ContentService {
     listInstalledContent: (serverId) => modrinth.listInstalledContent(serverId),
     installContent: (serverId, itemId) => modrinth.installContent(serverId, itemId),
     removeContent: (serverId, fileName) => modrinth.removeContent(serverId, fileName),
+    setContentEnabled: (serverId, fileName, enabled) => modrinth.setContentEnabled(serverId, fileName, enabled),
 
     playitStatus: () => playit.status(),
     playitStart: () => playit.start(),
@@ -61,6 +70,9 @@ export function createContentService(deps: ServiceDeps): ContentService {
     getDataJson,
     getJavaExecutable: (major) => java.getJavaExecutable(major),
     ensureJava: (major, taskId) => java.ensureJava(major, taskId),
+    installServer: (req) => installer.installServer(req),
+    getPhpExecutable: () => php.getPhpExecutable(),
+    ensurePhp: (taskId) => php.ensurePhp(taskId),
 
     async downloadServerJar(req) {
       if (req.software === 'custom') {

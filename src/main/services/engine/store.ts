@@ -7,7 +7,7 @@ import type { Logger } from '../../../shared/ipc';
 import { DEFAULT_PORT, DEFAULT_RAM_MB, DEFAULT_STORAGE_LIMIT_MB, MOD_KIND_BY_SOFTWARE, SERVER_META_DIR } from '../../../shared/constants';
 import { isRecord, isValidId, randomSuffix, slugify, writeFileAtomic } from './util';
 
-const SOFTWARES: readonly ServerSoftware[] = ['vanilla', 'paper', 'purpur', 'folia', 'leaf', 'fabric', 'velocity', 'custom'];
+const SOFTWARES: readonly ServerSoftware[] = ['vanilla', 'paper', 'purpur', 'folia', 'leaf', 'fabric', 'forge', 'neoforge', 'quilt', 'pocketmine', 'velocity', 'custom'];
 const MOD_KINDS: readonly ModKind[] = ['plugin', 'mod', 'none'];
 export const isServerSoftware = (v: unknown): v is ServerSoftware => typeof v === 'string' && (SOFTWARES as readonly string[]).includes(v);
 export const isModKind = (v: unknown): v is ModKind => typeof v === 'string' && (MOD_KINDS as readonly string[]).includes(v);
@@ -57,6 +57,9 @@ export function normalizeConfig(raw: unknown, id: string, folder: string): Serve
     start: {
       jarFile: typeof st.jarFile === 'string' && st.jarFile ? st.jarFile : 'server.jar',
       flags: normalizeFlags(st.flags),
+      argsFile: isRecord(st.argsFile) && typeof st.argsFile.windows === 'string' && typeof st.argsFile.unix === 'string' && !/\.\.|^[\\/]|:/.test(`${st.argsFile.windows}${st.argsFile.unix}`)
+        ? { windows: st.argsFile.windows, unix: st.argsFile.unix }
+        : null,
     },
   };
 }

@@ -1,5 +1,6 @@
 // FILE: src/main/services/engine/flags.ts
 import { AppException } from '../../../shared/types';
+import * as path from 'path';
 import type { JvmFlag, ServerConfig } from '../../../shared/types';
 
 /** Aikar-style flag set. Ids are fixed: the UI relies on them for descriptions. */
@@ -61,8 +62,18 @@ export function buildLaunchArgs(cfg: ServerConfig): string[] {
   for (const f of cfg.start.flags) {
     if (f.enabled && !/^-Xm[sx]/i.test(f.value)) args.push(f.value);
   }
-  args.push('-jar', cfg.start.jarFile);
+  // Modern Forge / NeoForge start through an args file (it holds the module path and main class).
+  if (cfg.start.argsFile) args.push(`@${process.platform === 'win32' ? cfg.start.argsFile.windows : cfg.start.argsFile.unix}`);
+  else args.push('-jar', cfg.start.jarFile);
   if (cfg.software !== 'velocity') args.push('nogui');
+  return args;
+}
+
+/** Arguments after the php executable (PocketMine-MP). */
+export function buildPhpLaunchArgs(cfg: ServerConfig, phpExe: string): string[] {
+  const args: string[] = [];
+  // The PocketMine PHP package keeps its php.ini next to the executable.
+  args.push('-c', path.dirname(phpExe), cfg.start.jarFile, '--no-wizard', '--disable-ansi');
   return args;
 }
 

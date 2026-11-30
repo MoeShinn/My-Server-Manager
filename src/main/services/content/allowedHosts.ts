@@ -15,6 +15,12 @@ const EXACT_HOSTS = new Set<string>([
   'api.purpurmc.org',
   'api.leafmc.one',
   'meta.fabricmc.net',
+  // Forge, NeoForge, Quilt (version lists and installers)
+  'maven.minecraftforge.net',
+  'files.minecraftforge.net',
+  'maven.neoforged.net',
+  'meta.quiltmc.org',
+  'maven.quiltmc.org',
   // Modrinth API and CDN
   'api.modrinth.com',
   'cdn.modrinth.com',
@@ -28,7 +34,7 @@ const EXACT_HOSTS = new Set<string>([
 ]);
 
 /** Suffix rules, e.g. every *.papermc.io host. */
-const HOST_SUFFIXES = ['.papermc.io', '.mojang.com'];
+const HOST_SUFFIXES = ['.papermc.io', '.mojang.com', '.minecraftforge.net', '.neoforged.net', '.quiltmc.org'];
 
 export function isAllowedHost(host: string): boolean {
   const h = host.toLowerCase();

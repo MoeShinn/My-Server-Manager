@@ -11,7 +11,7 @@ import SettingRow from './SettingRow';
 import { readApiError } from './errorUtils';
 
 const CACHE_DAY_OPTIONS = [1, 2, 3, 5, 7, 14, 30];
-const REFRESH_SOFTWARE: ServerSoftware[] = ['vanilla', 'paper', 'purpur', 'folia', 'leaf', 'fabric', 'velocity'];
+const REFRESH_SOFTWARE: ServerSoftware[] = ['vanilla', 'paper', 'purpur', 'folia', 'leaf', 'fabric', 'forge', 'neoforge', 'quilt', 'pocketmine', 'velocity'];
 
 export default function Settings() {
   const t = useT();

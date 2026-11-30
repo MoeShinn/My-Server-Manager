@@ -10,6 +10,8 @@ export interface Http {
   getJson(url: string, opts?: { headers?: Record<string, string>; retries?: number }): Promise<unknown>;
   /** POST a JSON body and read a JSON answer. Same timeout and retry rules as getJson. */
   postJson(url: string, body: unknown, opts?: { headers?: Record<string, string>; retries?: number }): Promise<unknown>;
+  /** GET a text document (for example maven-metadata.xml). Same timeout and retry rules as getJson. */
+  getText(url: string, opts?: { headers?: Record<string, string>; retries?: number }): Promise<string>;
 }
 
 const TIMEOUT_MS = 30_000;
@@ -21,7 +23,8 @@ export function createHttp(deps: { userAgent: string; log: Logger }): Http {
     method: 'GET' | 'POST',
     rawUrl: string,
     body: unknown,
-    opts?: { headers?: Record<string, string>; retries?: number }
+    opts?: { headers?: Record<string, string>; retries?: number },
+    asText = false
   ): Promise<unknown> {
     const url = assertAllowedUrl(rawUrl);
     const maxRetries = opts?.retries ?? 2;
@@ -34,7 +37,7 @@ export function createHttp(deps: { userAgent: string; log: Logger }): Http {
           method,
           headers: {
             'User-Agent': userAgent,
-            Accept: 'application/json',
+            Accept: asText ? 'application/xml, text/plain, */*' : 'application/json',
             ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
             ...(opts?.headers ?? {})
           },
@@ -68,6 +71,7 @@ export function createHttp(deps: { userAgent: string; log: Logger }): Http {
         }
 
         const text = await res.text();
+        if (asText) return text;
         try {
           return JSON.parse(text) as unknown;
         } catch {
@@ -89,5 +93,7 @@ export function createHttp(deps: { userAgent: string; log: Logger }): Http {
   const getJson: Http['getJson'] = (url, opts) => requestJson('GET', url, undefined, opts);
   const postJson: Http['postJson'] = (url, body, opts) => requestJson('POST', url, body, opts);
 
-  return { userAgent, getJson, postJson };
+  const getText: Http['getText'] = async (url, opts) => String(await requestJson('GET', url, undefined, opts, true));
+
+  return { userAgent, getJson, postJson, getText };
 }

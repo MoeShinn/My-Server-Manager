@@ -100,7 +100,7 @@ export function Sidebar(): JSX.Element {
             )}
             <NavItem to={`/server/${serverId}/players`} icon={Users} label={t('nav.players')} />
             <NavItem to={`/server/${serverId}/files`} icon={Folder} label={t('nav.files')} />
-            <NavItem to={`/server/${serverId}/start`} icon={Rocket} label={t('nav.startOptions')} />
+            {server?.software !== 'pocketmine' && <NavItem to={`/server/${serverId}/start`} icon={Rocket} label={t('nav.startOptions')} />}
             <NavItem to={`/server/${serverId}/ip`} icon={Globe} label={t('nav.ip')} />
             <NavItem to={`/server/${serverId}/properties`} icon={FileText} label={t('nav.properties')} />
           </>

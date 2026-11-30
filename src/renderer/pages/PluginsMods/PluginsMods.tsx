@@ -30,6 +30,10 @@ const SOFTWARE_NAMES: Record<Exclude<ServerSoftware, 'custom'>, string> = {
   folia: 'Folia',
   leaf: 'Leaf',
   fabric: 'Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  quilt: 'Quilt',
+  pocketmine: 'PocketMine-MP',
   velocity: 'Velocity'
 };
 
@@ -83,7 +87,7 @@ export default function PluginsMods() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
 
-  const [busy, setBusy] = useState<Record<string, 'install' | 'remove'>>({});
+  const [busy, setBusy] = useState<Record<string, 'install' | 'remove' | 'toggle'>>({});
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const [confirmItem, setConfirmItem] = useState<ContentItem | null>(null);
 
@@ -225,6 +229,21 @@ export default function PluginsMods() {
     try {
       await window.api.content.removeContent(id, fileName);
       toastRef.current.success(tRef.current('plugins.removedToast', { name: item.title }));
+      await refreshInstalled();
+    } catch (e) {
+      toastRef.current.error(tRef.current('errors.' + errorCodeOf(e)));
+    } finally {
+      finishBusy(item.id);
+    }
+  };
+
+  const handleToggle = async (item: ContentItem): Promise<void> => {
+    const fileName = item.installedFile;
+    if (!fileName) return;
+    setBusy((prev) => ({ ...prev, [item.id]: 'toggle' }));
+    try {
+      await window.api.content.setContentEnabled(id, fileName, item.disabled);
+      toastRef.current.success(tRef.current(item.disabled ? 'plugins.enabledToast' : 'plugins.disabledToast', { name: item.title }));
       await refreshInstalled();
     } catch (e) {
       toastRef.current.error(tRef.current('errors.' + errorCodeOf(e)));
@@ -402,6 +421,7 @@ export default function PluginsMods() {
               progress={progress[item.id] ?? null}
               onInstall={(it) => void handleInstall(it)}
               onRemove={(it) => setConfirmItem(it)}
+              onToggle={(it) => void handleToggle(it)}
             />
           ))}
           {hasMore && (

@@ -90,6 +90,10 @@
   "create.software.purpur": "Purpur",
   "create.software.vanilla": "Vanilla",
   "create.software.velocity": "Velocity",
+  "create.software.forge": "Forge",
+  "create.software.neoforge": "NeoForge",
+  "create.software.quilt": "Quilt",
+  "create.software.pocketmine": "PocketMine-MP (Bedrock)",
   "create.storage.custom": "Custom",
   "create.storage.freeDisk": "Free disk space: {size} GB",
   "create.storage.label": "Maximum server storage",
@@ -280,6 +284,11 @@
   "plugins.tab.installed": "Installed",
   "plugins.title.mods": "Mods",
   "plugins.title.plugins": "Plugins",
+  "plugins.disable": "Disable",
+  "plugins.enable": "Enable",
+  "plugins.disabled": "Disabled",
+  "plugins.disabledToast": "{name} disabled. Restart the server to apply.",
+  "plugins.enabledToast": "{name} enabled. Restart the server to apply.",
   "servers.create": "Create server",
   "servers.emptyHint": "Create a new server in a few clicks, or import a server folder you already have.",
   "servers.emptyTitle": "You have no servers yet",
@@ -709,5 +718,8 @@
   "srv.start.saved": "Start options saved",
   "srv.start.title": "Start options",
   "srv.start.undo": "Undo",
-  "srv.start.unsaved": "Unsaved changes"
+  "srv.start.unsaved": "Unsaved changes",
+  "srv.start.argsFileNote": "Started with the launch file {file}. The installer set this up, so it cannot be changed here.",
+  "create.installer.note": "The installer for this software runs while the server is created. This can take a few minutes and needs an internet connection.",
+  "create.pocketmine.note": "PocketMine-MP is a server for Minecraft Bedrock Edition. It runs on PHP (downloaded automatically, no Java needed) and uses UDP port 19132."
 }

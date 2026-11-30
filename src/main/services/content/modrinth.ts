@@ -89,6 +89,12 @@ function safeFileName(raw: string): string | null {
   return /\.jar$/i.test(cleaned) ? cleaned : null;
 }
 
+/** A switched-off plugin/mod is the same file with .disable (or .disabled) added: x.jar -> x.jar.disable. */
+const DISABLED_RE = /\.jar\.disabled?$/i;
+const JAR_OR_DISABLED_RE = /\.jar(\.disabled?)?$/i;
+const DISABLED_SUFFIX = '.disable';
+const baseNameOf = (file: string): string => file.replace(/\.disabled?$/i, '');
+
 interface PickedFile {
   url: string;
   fileName: string;
@@ -151,6 +157,7 @@ export interface Modrinth {
   listInstalledContent(serverId: string): Promise<ContentItem[]>;
   installContent(serverId: string, itemId: string): Promise<void>;
   removeContent(serverId: string, fileName: string): Promise<void>;
+  setContentEnabled(serverId: string, fileName: string, enabled: boolean): Promise<void>;
 }
 
 export function createModrinth(deps: {
@@ -328,8 +335,17 @@ export function createModrinth(deps: {
     });
   }
 
+  /** The name the record's file has on disk right now (switched on or off), or null when it is gone. */
+  async function diskNameOf(info: ServerInfo, rec: InstalledRecord | undefined): Promise<string | null> {
+    if (rec === undefined) return null;
+    for (const name of [rec.fileName, `${rec.fileName}.disable`, `${rec.fileName}.disabled`]) {
+      if (await pathExists(path.join(info.installDir, name))) return name;
+    }
+    return null;
+  }
+
   async function isInstalled(info: ServerInfo, rec: InstalledRecord | undefined): Promise<boolean> {
-    return rec !== undefined && (await pathExists(path.join(info.installDir, rec.fileName)));
+    return (await diskNameOf(info, rec)) !== null;
   }
 
   // ---- search ----
@@ -377,7 +393,8 @@ export function createModrinth(deps: {
         iconUrl: asString(hit.icon_url),
         pageUrl: `https://modrinth.com/project/${slug}`,
         installed,
-        installedFile: installed && rec ? rec.fileName : null
+        installedFile: installed && rec ? ((await diskNameOf(info, rec)) ?? rec.fileName) : null,
+        disabled: installed && rec ? DISABLED_RE.test((await diskNameOf(info, rec)) ?? '') : false
       });
     }
 
@@ -406,11 +423,14 @@ export function createModrinth(deps: {
     let records = await readRecords(info);
     let files: string[] = [];
     try {
-      files = (await fsp.readdir(info.installDir)).filter((f) => /\.jar$/i.test(f));
+      files = (await fsp.readdir(info.installDir)).filter((f) => JAR_OR_DISABLED_RE.test(f));
     } catch {
       files = [];
     }
-    const fileSet = new Set(files);
+    // Records use the normal name (x.jar); on disk the file may be x.jar.disable.
+    const realByBase = new Map<string, string>();
+    for (const f of files) realByBase.set(baseNameOf(f), f);
+    const fileSet = new Set(realByBase.keys());
 
     // A) Installed by an older app version: no icon saved yet. Ask Modrinth once and remember the answer.
     const stale = Object.entries(records).filter(([, r]) => fileSet.has(r.fileName) && r.iconUrl === undefined);
@@ -439,7 +459,7 @@ export function createModrinth(deps: {
     for (const rec of Object.values(records)) known.add(rec.fileName);
 
     // B) Jars that were put in the folder by hand: identify them on Modrinth by their hash.
-    const unknownFiles = files.filter((f) => !known.has(f));
+    const unknownFiles = files.filter((f) => !known.has(baseNameOf(f)));
     const metaByFile = new Map<string, MetaEntry>();
     if (unknownFiles.length > 0) {
       const cache = await readMetaCache(info);
@@ -509,7 +529,8 @@ export function createModrinth(deps: {
         iconUrl: rec.iconUrl ?? null,
         pageUrl: `https://modrinth.com/project/${projectId}`,
         installed: true,
-        installedFile: rec.fileName
+        installedFile: realByBase.get(rec.fileName) ?? rec.fileName,
+        disabled: DISABLED_RE.test(realByBase.get(rec.fileName) ?? '')
       });
     }
     for (const f of unknownFiles) {
@@ -523,7 +544,8 @@ export function createModrinth(deps: {
         iconUrl: matched ? meta.iconUrl : null,
         pageUrl: matched ? `https://modrinth.com/project/${meta.projectId}` : '',
         installed: true,
-        installedFile: f
+        installedFile: f,
+        disabled: DISABLED_RE.test(f)
       });
     }
 
@@ -604,7 +626,9 @@ export function createModrinth(deps: {
       };
     });
     if (previous && previous.fileName !== picked.file.fileName) {
-      await fsp.rm(path.join(info.installDir, previous.fileName), { force: true }).catch(() => undefined);
+      for (const old of [previous.fileName, `${previous.fileName}.disable`, `${previous.fileName}.disabled`]) {
+        await fsp.rm(path.join(info.installDir, old), { force: true }).catch(() => undefined);
+      }
     }
 
     // Required dependencies (low priority): up to 3 levels, skipping what is already installed.
@@ -647,10 +671,35 @@ export function createModrinth(deps: {
     }
     await updateRecords(info, (records) => {
       for (const [id, rec] of Object.entries(records)) {
-        if (rec.fileName === fileName) delete records[id];
+        if (rec.fileName === baseNameOf(fileName)) delete records[id];
       }
     });
   }
 
-  return { searchContent, listInstalledContent, installContent, removeContent };
+  // ---- switch on / off ----
+
+  async function setContentEnabled(serverId: string, fileName: string, enabled: boolean): Promise<void> {
+    if (!fileName || fileName !== path.basename(fileName) || /[\\/]/.test(fileName) || fileName.includes('..')) {
+      throw new AppException('INVALID_INPUT', 'Invalid file name');
+    }
+    if (typeof enabled !== 'boolean') throw new AppException('INVALID_INPUT', 'enabled must be true or false');
+    const info = await readServer(serverId);
+    const isDisabled = DISABLED_RE.test(fileName);
+    if (enabled && !isDisabled) return; // already on
+    if (!enabled && !/\.jar$/i.test(fileName)) return; // already off (or not a jar)
+    const target = enabled ? baseNameOf(fileName) : `${fileName}${DISABLED_SUFFIX}`;
+    const from = path.join(info.installDir, fileName);
+    const to = path.join(info.installDir, target);
+    if (await pathExists(to)) throw new AppException('INVALID_INPUT', `${target} already exists`);
+    try {
+      await fsp.rename(from, to);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') throw new AppException('SERVER_RUNNING', `File is in use: ${fileName}`);
+      if (code === 'ENOENT') throw new AppException('NOT_FOUND', `File not found: ${fileName}`);
+      throw new AppException('UNKNOWN', `Could not rename ${fileName}`);
+    }
+  }
+
+  return { searchContent, listInstalledContent, installContent, removeContent, setContentEnabled };
 }

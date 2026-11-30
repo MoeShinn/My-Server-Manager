@@ -104,8 +104,10 @@ export default function StartOptions(): JSX.Element {
   const ramMb = config.settings.ramMb;
   const appliedJava = draft.javaOverride ?? defaultJava;
   const isVelocity = config.software === 'velocity';
+  const argsFile = config.start.argsFile ?? null; // modern Forge / NeoForge: started with an args file instead of -jar
+  const launchPath = argsFile ? (navigator.userAgent.includes('Windows') ? argsFile.windows : argsFile.unix) : null;
 
-  const jarValid = draft.jarFile.toLowerCase().endsWith('.jar') && !/[\\/]/.test(draft.jarFile);
+  const jarValid = argsFile !== null || draft.jarFile.toLowerCase().endsWith('.jar') && !/[\\/]/.test(draft.jarFile);
   const jarSelectValue = manualJar ? MANUAL : draft.jarFile;
 
   const javaOptions = [
@@ -185,8 +187,7 @@ export default function StartOptions(): JSX.Element {
     `-Xms${ramMb}M`,
     `-Xmx${ramMb}M`,
     ...enabledFlags,
-    '-jar',
-    quoteIfNeeded(draft.jarFile || '?'),
+    ...(launchPath ? [`@${quoteIfNeeded(launchPath)}`] : ['-jar', quoteIfNeeded(draft.jarFile || '?')]),
     ...(isVelocity ? [] : ['nogui'])
   ].join(' ');
 
@@ -222,6 +223,12 @@ export default function StartOptions(): JSX.Element {
             </span>
           </div>
 
+          {argsFile ? (
+            <div>
+              <div style={sectionLabel}>{t('srv.start.jarFile')}</div>
+              <div style={{ fontSize: 13 }}>{t('srv.start.argsFileNote', { file: launchPath ?? '' })}</div>
+            </div>
+          ) : (
           <div>
             <div style={sectionLabel}>{t('srv.start.jarFile')}</div>
             <Select
@@ -243,6 +250,7 @@ export default function StartOptions(): JSX.Element {
             ) : null}
             {!jarValid ? <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4 }}>{t('srv.start.jarInvalid')}</div> : null}
           </div>
+          )}
 
           <div>
             <div style={sectionLabel}>{t('srv.start.java')}</div>

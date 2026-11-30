@@ -21,7 +21,7 @@ interface Guess {
 /** Best-effort guess from names like paper-1.21.4-232.jar or purpur-1.21.4-2417.jar. The user can always change it. */
 export function guessFromJarName(fileName: string): Guess {
   const lower = fileName.toLowerCase()
-  const known: ServerSoftware[] = ['purpur', 'folia', 'leaf', 'paper', 'fabric', 'velocity']
+  const known: ServerSoftware[] = ['neoforge', 'purpur', 'folia', 'leaf', 'paper', 'fabric', 'quilt', 'forge', 'velocity']
   let software: ServerSoftware = known.find((s) => lower.includes(s)) ?? 'custom'
   if (software === 'custom' && (lower.includes('vanilla') || lower.startsWith('minecraft_server') || lower === 'server.jar')) software = 'vanilla'
   const mcVersion = /(\d+\.\d+(?:\.\d+)?)/.exec(fileName)?.[1] ?? null
@@ -128,7 +128,8 @@ export function ImportJarModal({ jarPath, prefill = null, onClose, onImported }:
     })
   }, [versionItems, t])
 
-  const softwareOptions: SelectOption[] = SOFTWARE_ORDER.map((s) => ({ value: s, label: t(`create.software.${s}`) }))
+  // PocketMine-MP is a .phar (PHP) program, so it cannot be imported as a .jar.
+  const softwareOptions: SelectOption[] = SOFTWARE_ORDER.filter((s) => s !== 'pocketmine').map((s) => ({ value: s, label: t(`create.software.${s}`) }))
 
   const manualTrim = manualMc.trim()
   const manualValid = manualTrim === '' || MC_VERSION_PATTERN.test(manualTrim)

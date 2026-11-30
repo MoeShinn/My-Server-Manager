@@ -71,6 +71,8 @@ export default function CreateServer(): JSX.Element {
   const cancelRequested = useRef(false)
 
   const isCustom = software === 'custom'
+  const isPocket = software === 'pocketmine' // Bedrock server on PHP: no Java, no EULA, UDP port
+  const usesInstaller = software === 'forge' || software === 'neoforge' || software === 'quilt'
 
   // System info (RAM / disk) and suggested port.
   useEffect(() => {
@@ -111,7 +113,7 @@ export default function CreateServer(): JSX.Element {
   const versionItems = versions.status === 'ready' ? versions.items : []
   const selectedEntry = versionItems.find((v) => versionKey(v) === selectedKey) ?? null
   const customMcValid = customMc.trim() === '' || MC_VERSION_PATTERN.test(customMc.trim())
-  const mcForJava = isCustom ? (customMc.trim() !== '' && customMcValid ? customMc.trim() : null) : selectedEntry?.mcVersion ?? null
+  const mcForJava = isPocket ? null : isCustom ? (customMc.trim() !== '' && customMcValid ? customMc.trim() : null) : selectedEntry?.mcVersion ?? null
 
   // Default Java for the chosen Minecraft version.
   useEffect(() => {
@@ -240,12 +242,12 @@ export default function CreateServer(): JSX.Element {
     }
     if (!portValid) e.port = t('create.error.port')
     else if (portFree === false) e.port = t('create.error.portInUse', { port: portNumber })
-    if (software !== 'velocity' && !eula) e.eula = t('create.error.eula')
+    if (software !== 'velocity' && !isPocket && !eula) e.eula = t('create.error.eula')
     return e
-  }, [name, description, isCustom, customJar, customMcValid, selectedEntry, ramKey, ramMb, totalRam, storageKey, storageMb, portValid, portFree, portNumber, software, eula, t])
+  }, [name, description, isCustom, customJar, customMcValid, selectedEntry, ramKey, ramMb, totalRam, storageKey, storageMb, portValid, portFree, portNumber, software, isPocket, eula, t])
 
   const shown = (field: ErrorField): string | null => (showErrors ? errors[field] ?? null : null)
-  const eulaOk = software === 'velocity' || eula
+  const eulaOk = software === 'velocity' || isPocket || eula
 
   async function pickJar(): Promise<void> {
     try {
@@ -271,7 +273,7 @@ export default function CreateServer(): JSX.Element {
     }
 
     const javaForced = isCustom && mcForJava === null
-    const javaOverride = javaForced ? effectiveJava : javaMajor === null || javaMajor === defaultJava ? null : javaMajor
+    const javaOverride = isPocket ? null : javaForced ? effectiveJava : javaMajor === null || javaMajor === defaultJava ? null : javaMajor
     const input: CreateServerInput = {
       name: name.trim(),
       description: cleanDescription(description) ?? '',
@@ -330,13 +332,16 @@ export default function CreateServer(): JSX.Element {
           <McTextEditor multiline value={description} onChange={setDescription} placeholder={t('info.description.placeholder')} invalid={!!shown('description')} maxLength={256} />
         </Field>
 
-        <Field label={t('create.software.label')}>
+        <Field label={t('create.software.label')} hint={isPocket ? t('create.pocketmine.note') : usesInstaller ? t('create.installer.note') : undefined}>
           <Select
             value={software}
             options={softwareOptions}
             onChange={(v) => {
-              setSoftware(v as ServerSoftware)
+              const next = v as ServerSoftware
+              setSoftware(next)
               setJavaMajor(null)
+              // Bedrock uses another default port; switch only when the user did not pick a custom one.
+              setPortText((p) => (next === 'pocketmine' && p === String(DEFAULT_PORT) ? '19132' : next !== 'pocketmine' && p === '19132' ? String(DEFAULT_PORT) : p))
             }}
           />
         </Field>
@@ -406,9 +411,11 @@ export default function CreateServer(): JSX.Element {
       </Box>
 
       <Box title={t('create.section.resources')} className="space-y-4">
-        <Field label={t('create.java.label')} hint={isCustom && mcForJava === null ? t('create.java.customHint') : undefined}>
-          <Select value={String(effectiveJava)} options={javaOptions} onChange={(v) => setJavaMajor(Number(v))} />
-        </Field>
+        {!isPocket && (
+          <Field label={t('create.java.label')} hint={isCustom && mcForJava === null ? t('create.java.customHint') : undefined}>
+            <Select value={String(effectiveJava)} options={javaOptions} onChange={(v) => setJavaMajor(Number(v))} />
+          </Field>
+        )}
 
         <Field id="field-ram" label={t('create.ram.label')} error={shown('ram')} hint={totalRam ? t('create.ram.total', { size: gb(totalRam) }) : undefined}>
           <Select
@@ -476,6 +483,7 @@ export default function CreateServer(): JSX.Element {
       </Box>
 
       <Box className="space-y-4">
+        {!isPocket && (
         <label className="flex cursor-pointer items-start gap-3 text-sm text-fg">
           <input type="checkbox" checked={eula} onChange={(e) => setEula(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
           <span>
@@ -494,6 +502,7 @@ export default function CreateServer(): JSX.Element {
             {software === 'velocity' && <span className="ml-1 text-muted">({t('create.eula.optionalVelocity')})</span>}
           </span>
         </label>
+        )}
         <div className="flex justify-end gap-2">
           <Button onClick={() => navigate('/servers')}>{t('common.cancel')}</Button>
           <Button variant="primary" disabled={!eulaOk || submitting} loading={submitting} onClick={() => void submit()}>

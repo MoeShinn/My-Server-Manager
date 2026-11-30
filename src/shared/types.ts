@@ -1,5 +1,5 @@
 // FILE: src/shared/types.ts
-export type ServerSoftware = 'vanilla' | 'paper' | 'purpur' | 'folia' | 'leaf' | 'fabric' | 'velocity' | 'custom';
+export type ServerSoftware = 'vanilla' | 'paper' | 'purpur' | 'folia' | 'leaf' | 'fabric' | 'forge' | 'neoforge' | 'quilt' | 'pocketmine' | 'velocity' | 'custom';
 export type ModKind = 'plugin' | 'mod' | 'none';
 export type ServerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
 export type ErrorCode = 'PORT_IN_USE' | 'EULA_NOT_ACCEPTED' | 'SERVER_RUNNING' | 'SERVER_NOT_RUNNING' | 'NOT_FOUND' | 'JAVA_MISSING' | 'DOWNLOAD_FAILED' | 'HASH_MISMATCH' | 'NETWORK' | 'PATH_OUTSIDE_SERVER' | 'STORAGE_LIMIT' | 'INVALID_INPUT' | 'CANCELLED' | 'UNKNOWN';
@@ -7,7 +7,8 @@ export class AppException extends Error {
   constructor(public code: ErrorCode, message: string = code, public params?: Record<string, string | number>) { super(message); }
 }
 export interface JvmFlag { id: string; value: string; enabled: boolean; }
-export interface StartOptions { jarFile: string; flags: JvmFlag[]; }
+/** argsFile: servers started through a Java args file (modern Forge / NeoForge) instead of -jar. Paths are relative to the server folder. */
+export interface StartOptions { jarFile: string; flags: JvmFlag[]; argsFile?: { windows: string; unix: string } | null; }
 export interface ServerSettings { ramMb: number; storageLimitMb: number | null; autoStart: boolean; autoRestartOnCrash: boolean; port: number; javaMajorOverride: number | null; customIpHost: string | null; }
 export interface ServerConfig { id: string; name: string; description: string; software: ServerSoftware; modKind: ModKind; mcVersion: string | null; build: string | null; customJarName: string | null; folder: string; createdAt: number; settings: ServerSettings; start: StartOptions; }
 export interface ServerSummary { id: string; name: string; description: string; software: ServerSoftware; modKind: ModKind; mcVersion: string | null; build: string | null; customJarName: string | null; status: ServerStatus; playersOnline: number; playersMax: number; port: number; }
@@ -23,7 +24,7 @@ export interface PlayerEntry { name: string; uuid: string | null; online: boolea
 export interface SystemInfo { totalRamMb: number; freeRamMb: number; cpuCores: number; freeDiskMb: number; localIps: string[]; }
 export interface VersionEntry { mcVersion: string; build: string | null; group: string; stable: boolean; } // group = major line like '1.21'
 export interface JavaInstall { major: number; path: string; sizeMb: number; }
-export interface ContentItem { id: string; title: string; description: string; author: string; iconUrl: string | null; pageUrl: string; installed: boolean; installedFile: string | null; }
+export interface ContentItem { id: string; title: string; description: string; author: string; iconUrl: string | null; pageUrl: string; installed: boolean; installedFile: string | null; /** true when the file is switched off (renamed to .jar.disable). */ disabled: boolean; }
 export interface ContentSearchQuery { serverId: string; query: string; filters: { author?: string; title?: string; description?: string }; page: number; pageSize: number; }
 export interface ContentSearchResult { items: ContentItem[]; total: number; }
 export interface DownloadProgress { taskId: string; label: string; receivedBytes: number; totalBytes: number | null; state: 'running' | 'done' | 'error' | 'cancelled'; }

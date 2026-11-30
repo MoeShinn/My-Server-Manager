@@ -1,4 +1,5 @@
 // FILE: src/main/services/engine/ports.ts
+import * as dgram from 'dgram';
 import * as net from 'net';
 import { AppException } from '../../../shared/types';
 import type { ServerConfig } from '../../../shared/types';
@@ -14,18 +15,27 @@ export function canBind(port: number): Promise<boolean> {
   });
 }
 
+/** Bedrock servers (PocketMine-MP) listen on UDP, so check UDP for them. */
+export function canBindUdp(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket('udp4');
+    sock.once('error', () => { try { sock.close(); } catch { /* already closed */ } resolve(false); });
+    sock.bind({ port, address: '0.0.0.0', exclusive: true }, () => sock.close(() => resolve(true)));
+  });
+}
+
 export const usedByApp = (configs: ServerConfig[], port: number, exceptId?: string): boolean =>
   configs.some((c) => c.id !== exceptId && c.settings.port === port);
 
-export async function isPortFree(configs: ServerConfig[], port: number): Promise<boolean> {
+export async function isPortFree(configs: ServerConfig[], port: number, udp = false): Promise<boolean> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
   if (usedByApp(configs, port)) return false;
-  return canBind(port);
+  return udp ? canBindUdp(port) : canBind(port);
 }
 
-export async function suggestPort(configs: ServerConfig[], from = DEFAULT_PORT): Promise<number> {
+export async function suggestPort(configs: ServerConfig[], from = DEFAULT_PORT, udp = false): Promise<number> {
   for (let p = from; p <= 65535; p++) {
-    if (await isPortFree(configs, p)) return p;
+    if (await isPortFree(configs, p, udp)) return p;
   }
   throw new AppException('PORT_IN_USE', 'No free port found');
 }

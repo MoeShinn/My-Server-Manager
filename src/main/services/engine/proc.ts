@@ -33,7 +33,7 @@ export function isPidAlive(pid: number): boolean {
 
 export function isJavaProcess(pid: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const done = (err: Error | null, out: string): void => resolve(!err && /java/i.test(out));
+    const done = (err: Error | null, out: string): void => resolve(!err && /java|php/i.test(out));
     if (process.platform === 'win32') {
       execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true }, (err, out) => done(err, String(out)));
     } else {

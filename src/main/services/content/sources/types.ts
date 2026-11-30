@@ -23,7 +23,7 @@ export interface ServerSource {
 
 export const MAX_BUILDS_PER_VERSION = 50;
 
-/** Numeric compare when both are numbers, text compare otherwise. */
+/** Numeric compare when both are numbers, natural text compare otherwise (54.0.9 < 54.0.12). */
 export function compareBuild(a: string | null, b: string | null): number {
   if (a === b) return 0;
   if (a === null) return -1;
@@ -31,7 +31,7 @@ export function compareBuild(a: string | null, b: string | null): number {
   const na = Number(a);
   const nb = Number(b);
   if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
-  return a.localeCompare(b);
+  return a.localeCompare(b, 'en', { numeric: true });
 }
 
 /** Newest build, preferring stable ones. Returns undefined for an empty list. */

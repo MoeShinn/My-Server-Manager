@@ -14,6 +14,9 @@ export function tpsCommand(software: ServerSoftware): string | null {
       return 'tps';
     case 'vanilla':
     case 'fabric':
+    case 'forge':
+    case 'neoforge':
+    case 'quilt':
       return 'tick query'; // vanilla 1.20.3+; older versions answer "Unknown command" and probing stops
     default:
       return null;
